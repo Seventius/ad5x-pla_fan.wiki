@@ -40,6 +40,8 @@
 Открываем наш `printer.base.cfg` и погнали
 ### 3.1 Убираем комментарии с нашего кулька
 Наш PLA_fan сидит на пине PB7 и в нашем файле `printer.base.cfg` есть такие строчки
-`#[fan_generic chamber_fan]`
-`#pin:PB7`
-`#hardware_pwm:False`
+```ini
+#[fan_generic chamber_fan]
+#pin:PB7
+#hardware_pwm:False
+```
