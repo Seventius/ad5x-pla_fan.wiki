@@ -137,7 +137,9 @@ gcode:
 <img width="640" height="288" alt="5" src="https://github.com/user-attachments/assets/1d18eac5-7165-42a6-afcc-35a9044344d1" />
 
 
+
 Поздравляю, теперь у вас есть более-менее рабочая версия бокового обдува, и вы можете спокойно выставлять в слайсере нужную вам скорость кулька и радоваться.
+
 <img width="731" height="584" alt="6" src="https://github.com/user-attachments/assets/28ae9da5-e9d8-493b-9079-880002c24d85" />
 
 
