@@ -327,3 +327,26 @@ gcode:
       UPDATE_DELAYED_GCODE ID=ramp_chamber_fan DURATION=0.05
   {% endif %}
 ```
+Пояснение
+1. Получение текущей скорости
+
+```ini
+{% set current = printer["fan_generic chamber_fan"].speed|default(0)|float %}
+```
+
+-берём текущую скорость вентилятора
+
+default(0) защищает от:
+
+* ошибок при старте
+* отсутствующего значения
+
+2. Получение целевой скорости
+
+```ini
+{% set target = printer["gcode_macro M106"].chamber_target|default(0)|float %}
+```
+
+- это значение задаётся через M106 P2
+
+- именно сюда вентилятор должен прийти
