@@ -273,3 +273,20 @@ SET_FAN_SPEED FAN=fanM106 SPEED={s}
 -важна стабильность  
 -нельзя делать резкие изменения  
 -нужен плавный `airflow`  
+
+### 4.1.2 `M107` — КОРРЕКТНОЕ ВЫКЛЮЧЕНИЕ ВЕНТИЛЯТОРОВ (Вряд ли надо, но пусть будет)
+
+Просто втыкаем этот код и не задаём тупых вопросов!!!
+
+```ini
+[gcode_macro M107]
+gcode:
+  {% set p = params.P|default(0)|int %}
+
+  {% if p == 2 %}
+      SET_GCODE_VARIABLE MACRO=M106 VARIABLE=chamber_target VALUE=0
+      UPDATE_DELAYED_GCODE ID=ramp_chamber_fan DURATION=0.01
+  {% else %}
+      SET_FAN_SPEED FAN=fanM106 SPEED=0
+  {% endif %}
+```
