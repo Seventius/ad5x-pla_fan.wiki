@@ -1,1 +1,1 @@
-Welcome to the ad5x-pla_fan wiki!
+AD5X и мои экзекуции над ним
