@@ -54,6 +54,82 @@ pin:PB7
 hardware_pwm:False
 ```
 
-### Заменяем макросы `M106` и `M107`
+### 3.2. Заменяем макросы `M106` и `M107`
 
-В самом коде уже есть эти макросы, и они относительно работают, если также убрать `# ` со строк, отвечающих за наш `chamber_fan`, но мне они абсолютно не нравятся, и я не буду объяснять почему, ибо мне лень, поэтому просто меняем этот код.
+В самом коде уже есть эти макросы, и они относительно работают, если также убрать `# ` со строк, отвечающих за наш `chamber_fan`, но мне они абсолютно не нравятся, и я не буду объяснять почему, ибо мне лень, поэтому просто меняем код `M106`
+
+```ini
+[gcode_macro M106]
+gcode:
+  {% if 'S' in params %}
+    {% set speed = params['S']|float %}
+  {% else %}
+    {% set speed = 255.0|float%}
+  {% endif %}
+  {% if 'T' in params %}
+    {% set index = params['T']|int %}
+  {% endif %}
+  {% if 'P' in params %}
+    {% set index = params['P']|int %}
+  {% endif %}
+  {% if index == 101 %}
+      SET_FAN_SPEED FAN=chamber_fan SPEED={speed/255.0}
+  {% elif index == 2 %}
+  #    SET_FAN_SPEED FAN=chamber_fan SPEED={speed/255.0}
+  {% elif index == 102 %}
+      
+  {% else %}
+   #   SET_FAN_SPEED FAN=fanM106 SPEED={speed/255.0}
+  {% endif %}
+```
+
+на этот 
+
+```ini
+[gcode_macro M106]
+gcode:
+  {% set s = params.S|default(0)|float / 255.0 %}
+  {% set p = params.P|default(0)|int %}
+
+  {% if p == 2 %}
+      SET_FAN_SPEED FAN=chamber_fan SPEED={s}
+  {% else %}
+      SET_FAN_SPEED FAN=fanM106 SPEED={s}
+  {% endif %}
+```
+
+а этот код M107
+
+```ini
+[gcode_macro M107]
+gcode:
+  {% if 'T' in params %}
+    {% set index = params['T']|int %}
+  {% endif %}
+  {% if 'P' in params %}
+    {% set index = params['P']|int %}
+  {% endif %}
+  {% if index == 101 %}
+  #    SET_FAN_SPEED FAN=chamber_fan SPEED=0.0
+  {% elif index == 2 %}
+  #    SET_FAN_SPEED FAN=chamber_fan SPEED=0.0
+  {% else %}
+      SET_FAN_SPEED FAN=fanM106 SPEED=0.0
+  {% endif %}
+```
+
+на этот 
+
+```ini
+[gcode_macro M107]
+gcode:
+  {% set p = params.P|default(0)|int %}
+
+  {% if p == 2 %}
+      SET_FAN_SPEED FAN=chamber_fan SPEED=0
+  {% else %}
+      SET_FAN_SPEED FAN=fanM106 SPEED=0
+  {% endif %}
+```
+
+и сохраняем
