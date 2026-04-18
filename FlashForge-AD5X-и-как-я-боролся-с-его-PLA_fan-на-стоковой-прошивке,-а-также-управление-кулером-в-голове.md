@@ -145,3 +145,29 @@ gcode:
 <img width="731" height="584" alt="6" src="https://github.com/user-attachments/assets/28ae9da5-e9d8-493b-9079-880002c24d85" />
 
 
+# 4. Продвинутый вариант управления кулером на PLA_fan и немного про fanM106 (кулер в голове)
+
+Тут уже будут расписаны мои мелкие модификации логики бокового обдува. Меня очень сильно бесило, что кулер стартовал сразу с заданных скоростей, и я решил сделать для него плавный пуск и плавное выключение, используя `ramp` и впоследствии добавив `kickstart`. Нужно ли это вам решайте сами.
+
+## 4.1 Делаем плавный набор и сброс скоростей (теперь с мелкими пояснениями)
+
+### 4.1.1 `M106`— ПЕРЕНАПРАВЛЕНИЕ ВЕНТИЛЯТОРОВ + RAMP ЛОГИКА
+Полный код, а дальше пояснение кому нужно
+
+```ini
+[gcode_macro M106]
+variable_chamber_target: 0.0
+
+gcode:
+  {% set s = params.S|default(255)|float / 255.0 %}
+  {% set p = params.P|default(params.T|default(0))|int %}
+
+  {% if p == 2 %}
+      SET_GCODE_VARIABLE MACRO=M106 VARIABLE=chamber_target VALUE={s}
+      UPDATE_DELAYED_GCODE ID=ramp_chamber_fan DURATION=0.01
+  {% else %}
+      SET_FAN_SPEED FAN=fanM106 SPEED={s}
+  {% endif %}
+```
+
+#### 4.1.1.1 Пояснение
