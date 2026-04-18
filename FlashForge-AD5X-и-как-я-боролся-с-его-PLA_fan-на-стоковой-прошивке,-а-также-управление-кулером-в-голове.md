@@ -276,6 +276,7 @@ SET_FAN_SPEED FAN=fanM106 SPEED={s}
 
 ### 4.1.2 `M107` — КОРРЕКТНОЕ ВЫКЛЮЧЕНИЕ ВЕНТИЛЯТОРОВ (Вряд ли надо, но пусть будет)
 
+Внятно поясню... Как я обнаружил, слайсеры отправляют не `M107`, а `M106 S0` и `M106 P2 S0`. Капать дальше смысла не вижу, ибо для страховки всё же делаем нормальный `M107`
 Просто втыкаем этот код и не задаём тупых вопросов!!!
 
 ```ini
@@ -288,5 +289,39 @@ gcode:
       UPDATE_DELAYED_GCODE ID=ramp_chamber_fan DURATION=0.01
   {% else %}
       SET_FAN_SPEED FAN=fanM106 SPEED=0
+  {% endif %}
+```
+
+### 4.1.3 `ramp_chamber_fan` — ПЛАВНОЕ УПРАВЛЕНИЕ БОКОВЫМ ВЕНТИЛЯТОРОМ
+
+Тут мы реализуем сам `ramp` для плавного изменения скоростей кулера
+Всё так же код и после пояснение
+
+```ini
+[delayed_gcode ramp_chamber_fan]
+gcode:
+  {% set current = printer["fan_generic chamber_fan"].speed|default(0)|float %}
+  {% set target = printer["gcode_macro M106"].chamber_target|default(0)|float %}
+
+  #kickstart (если стоит 0 и нужно запустить)
+  {% if current < 0.01 and target > 0 %}
+    SET_FAN_SPEED FAN=chamber_fan SPEED=0.45
+    {% set current = 0.45 %}
+  {% endif %}
+
+  {% set step = 0.05 %}
+
+  {% if current > target %}
+      {% set new = [current - step, target]|max %}
+  {% elif current < target %}
+      {% set new = [current + step, target]|min %}
+  {% else %}
+      {% set new = target %}
+  {% endif %}
+
+  SET_FAN_SPEED FAN=chamber_fan SPEED={new}
+
+  {% if new != target %}
+      UPDATE_DELAYED_GCODE ID=ramp_chamber_fan DURATION=0.05
   {% endif %}
 ```
