@@ -98,7 +98,7 @@ gcode:
   {% endif %}
 ```
 
-а этот код M107
+а этот код `M107`
 
 ```ini
 [gcode_macro M107]
