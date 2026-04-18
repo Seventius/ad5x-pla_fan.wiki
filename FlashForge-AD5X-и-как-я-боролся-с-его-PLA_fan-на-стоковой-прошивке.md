@@ -133,6 +133,7 @@ gcode:
 ```
 
 сохраняем и через флешку записываем обратно в принтер. В пункте 4 инструкции вместо `get` жмем `put` и перезагружаем принтер.
+
 <img width="640" height="288" alt="5" src="https://github.com/user-attachments/assets/1d18eac5-7165-42a6-afcc-35a9044344d1" />
 
 
