@@ -602,15 +602,15 @@ gcode:
 ```
 МАЛЕНЬКОЕ ПОЯСНЕНИЕ ЗА ВСЁ "ЭТО"
 
-Медленная печать (например 40 мм/с)
-`speed_factor ≈ 0.2–0.3`
+Медленная печать (например 40 мм/с)  
+`speed_factor ≈ 0.2–0.3`  
 `→ слабый обдув`
 
 *  лучше адгезия
 *  меньше переохлаждение
 
-Быстрая печать (200–300 мм/с)
-`speed_factor ≈ 0.7–1.0`
+Быстрая печать (200–300 мм/с)  
+`speed_factor ≈ 0.7–1.0`  
 `→ сильный обдув`
 
 *  лучше охлаждение
@@ -646,6 +646,108 @@ ABS → почти игнорирует скорость
 Но тут важно сразу: Klipper сам по себе НЕ знает тип движения (периметр/инфилл) — это знает только слайсер.
 Значит решение одно: слайсер помечает тип движения, а Klipper под него адаптируется.
 
-Итак, в стартовый код слайсера тыркаем:
+Итак, вставляет в G-code метки:
+```ini
+;TYPE:WALL-OUTER
+;TYPE:FILL
+```
 
+Мы их перехватываем и меняем поведение вентилятора, а для этого добавляем новый макрос:
 
+```ini
+[gcode_macro SET_PRINT_TYPE]
+variable_type: "UNKNOWN"
+
+gcode:
+  {% set t = params.TYPE|string %}
+  SET_GCODE_VARIABLE MACRO=SET_PRINT_TYPE VARIABLE=type VALUE='"{t}"'
+```
+
+Дальше в OrcaSlicer:
+
+`Printer Settings → Custom G-code`
+
+Найди:
+
+`“Before layer change G-code” или “Custom G-code”`
+
+И добавь:
+```ini
+SET_PRINT_TYPE TYPE=[gcode_type]
+```
+
+И снова обновляем наш уже любимый `ramp`:
+```ini
+[delayed_gcode ramp_chamber_fan]
+gcode:
+  {% set current = printer["fan_generic chamber_fan"].speed|default(0)|float %}
+  {% set target = printer["gcode_macro M106"].chamber_target|default(0)|float %}
+  {% set material = printer["gcode_macro SET_MATERIAL"].material|string %}
+  {% set velocity = printer.toolhead.velocity|float %}
+  {% set ptype = printer["gcode_macro SET_PRINT_TYPE"].type|string %}
+
+  # --- материал ---
+  {% if "PLA" in material %}
+    {% set max_speed = 1.0 %}
+    {% set step = 0.06 %}
+    {% set kick = 0.45 %}
+  {% elif "PETG" in material %}
+    {% set max_speed = 0.6 %}
+    {% set step = 0.04 %}
+    {% set kick = 0.35 %}
+  {% elif "ABS" in material %}
+    {% set max_speed = 0.3 %}
+    {% set step = 0.02 %}
+    {% set kick = 0.25 %}
+  {% else %}
+    {% set max_speed = 0.5 %}
+    {% set step = 0.03 %}
+    {% set kick = 0.3 %}
+  {% endif %}
+
+  # --- скорость ---
+  {% set speed_factor = velocity / 300.0 %}
+  {% set speed_factor = [speed_factor, 1.0]|min %}
+  {% set speed_factor = [speed_factor, 0.2]|max %}
+
+  {% set target = target * speed_factor %}
+
+  # --- тип движения ---
+  {% if "WALL-OUTER" in ptype %}
+    {% set type_factor = 0.6 %}
+  {% elif "WALL-INNER" in ptype %}
+    {% set type_factor = 0.8 %}
+  {% elif "FILL" in ptype %}
+    {% set type_factor = 1.0 %}
+  {% elif "SKIN" in ptype %}
+    {% set type_factor = 0.7 %}
+  {% else %}
+    {% set type_factor = 1.0 %}
+  {% endif %}
+
+  {% set target = target * type_factor %}
+
+  # ограничение
+  {% set target = [target, max_speed]|min %}
+
+  # kickstart
+  {% if current < 0.01 and target > 0 %}
+    SET_FAN_SPEED FAN=chamber_fan SPEED={kick}
+    {% set current = kick %}
+  {% endif %}
+
+  # плавность
+  {% if current > target %}
+      {% set new = [current - step, target]|max %}
+  {% elif current < target %}
+      {% set new = [current + step, target]|min %}
+  {% else %}
+      {% set new = target %}
+  {% endif %}
+
+  SET_FAN_SPEED FAN=chamber_fan SPEED={new}
+
+  {% if new != target %}
+      UPDATE_DELAYED_GCODE ID=ramp_chamber_fan DURATION=0.05
+  {% endif %}
+```
