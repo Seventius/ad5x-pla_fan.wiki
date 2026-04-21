@@ -667,11 +667,11 @@ gcode:
 
 `Printer Settings → Custom G-code`
 
-Найди:
+Находим:
 
 `“Before layer change G-code” или “Custom G-code”`
 
-И добавь:
+И тыркаем туды:
 ```ini
 SET_PRINT_TYPE TYPE=[gcode_type]
 ```
