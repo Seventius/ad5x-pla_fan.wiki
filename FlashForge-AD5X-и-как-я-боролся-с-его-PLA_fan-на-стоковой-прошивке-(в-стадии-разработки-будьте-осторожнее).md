@@ -796,119 +796,86 @@ gcode:
 А теперь после всего этого текста переходим к коду.  
 Создаём новый макрос:
 ```ini
-[gcode_macro SET_MODEL_COOLING]
-variable_level: 1.0
+[gcode_macro COOLING_AI]
+variable_type: "UNKNOWN"
 
 gcode:
-  {% set lvl = params.LEVEL|default(1.0)|float %}
-  SET_GCODE_VARIABLE MACRO=SET_MODEL_COOLING VARIABLE=level VALUE={lvl}
+  {% set t = params.TYPE|default("UNKNOWN") %}
+  SET_GCODE_VARIABLE MACRO=COOLING_AI VARIABLE=type VALUE='"{t}"'
 ```
 
-В OrcaSlicer добавляем:
-
-`Start / Layer G-code:`
-
-```ini
-SET_MODEL_COOLING LEVEL=1.0
-```
 
 И уже в сотый раз обновляем `ramp`:
 ```ini
 [delayed_gcode ramp_chamber_fan]
 gcode:
   {% set current = printer["fan_generic chamber_fan"].speed|default(0)|float %}
-  {% set target = printer["gcode_macro M106"].chamber_target|default(0)|float %}
-
-  {% set material = printer["gcode_macro SET_MATERIAL"].material|string %}
+  {% set base_target = printer["gcode_macro M106"].chamber_target|default(0)|float %}
   {% set velocity = printer.toolhead.velocity|float %}
-  {% set model = printer["gcode_macro SET_MODEL_COOLING"].level|default(1.0)|float %}
-  {% set ptype = printer["gcode_macro SET_PRINT_TYPE"].type|string %}
+  {% set gcode_type = printer["gcode_macro COOLING_AI"].type|string %}
 
-  # ---------------------------
-  # 1. МАТЕРИАЛ
-  # ---------------------------
-  {% if "PLA" in material %}
-    {% set mat = 1.0 %}
-    {% set step = 0.06 %}
-    {% set kick = 0.45 %}
-    {% set max_fan = 1.0 %}
-  {% elif "PETG" in material %}
-    {% set mat = 0.7 %}
-    {% set step = 0.04 %}
-    {% set kick = 0.35 %}
-    {% set max_fan = 0.6 %}
-  {% elif "ABS" in material %}
-    {% set mat = 0.4 %}
-    {% set step = 0.02 %}
-    {% set kick = 0.25 %}
-    {% set max_fan = 0.3 %}
-  {% else %}
-    {% set mat = 0.6 %}
-    {% set step = 0.03 %}
-    {% set kick = 0.3 %}
-    {% set max_fan = 0.5 %}
-  {% endif %}
-
-  # ---------------------------
-  # 2. СКОРОСТЬ
-  # ---------------------------
+  # ----------------------------
+  # 1. БАЗОВАЯ СКОРОСТЬ
+  # ----------------------------
   {% set speed_factor = velocity / 300.0 %}
   {% set speed_factor = [speed_factor, 1.0]|min %}
   {% set speed_factor = [speed_factor, 0.2]|max %}
 
-  # ---------------------------
-  # 3. ТИП ПЕЧАТИ
-  # ---------------------------
-  {% if "WALL-OUTER" in ptype %}
+  # ----------------------------
+  # 2. ТИП ДВИЖЕНИЯ (из Orca)
+  # ----------------------------
+  {% if "WALL-OUTER" in gcode_type %}
     {% set type_factor = 0.6 %}
-  {% elif "WALL-INNER" in ptype %}
+  {% elif "WALL-INNER" in gcode_type %}
     {% set type_factor = 0.8 %}
-  {% elif "FILL" in ptype %}
+  {% elif "FILL" in gcode_type %}
     {% set type_factor = 1.0 %}
-  {% elif "SKIN" in ptype %}
+  {% elif "SKIN" in gcode_type %}
     {% set type_factor = 0.7 %}
-  {% elif "BRIDGE" in ptype %}
+  {% elif "BRIDGE" in gcode_type %}
     {% set type_factor = 1.4 %}
   {% else %}
     {% set type_factor = 1.0 %}
   {% endif %}
 
-  # ---------------------------
-  # 4. МОДЕЛЬ
-  # ---------------------------
-  {% set model_factor = model %}
+  # ----------------------------
+  # 3. ФИНАЛЬНЫЙ ОБДУВ
+  # ----------------------------
+  {% set target = base_target * speed_factor * type_factor %}
 
-  # ---------------------------
-  # ФИНАЛЬНЫЙ РАСЧЁТ
-  # ---------------------------
-  {% set new_target = target * mat * speed_factor * type_factor * model_factor %}
-  {% set new_target = [new_target, max_fan]|min %}
+  # лимиты
+  {% set target = [target, 1.0]|min %}
+  {% set target = [target, 0.0]|max %}
 
-  # ---------------------------
+  # ----------------------------
   # KICKSTART
-  # ---------------------------
-  {% if current < 0.01 and new_target > 0 %}
-    SET_FAN_SPEED FAN=chamber_fan SPEED={kick}
-    {% set current = kick %}
+  # ----------------------------
+  {% if current < 0.01 and target > 0 %}
+    SET_FAN_SPEED FAN=chamber_fan SPEED=0.45
+    {% set current = 0.45 %}
   {% endif %}
 
-  # ---------------------------
-  # RAMP
-  # ---------------------------
-  {% if current > new_target %}
-      {% set new = [current - step, new_target]|max %}
-  {% elif current < new_target %}
-      {% set new = [current + step, new_target]|min %}
+  # ----------------------------
+  # SMOOTH RAMP
+  # ----------------------------
+  {% set step = 0.05 %}
+
+  {% if current > target %}
+      {% set new = [current - step, target]|max %}
+  {% elif current < target %}
+      {% set new = [current + step, target]|min %}
   {% else %}
-      {% set new = new_target %}
+      {% set new = target %}
   {% endif %}
 
   SET_FAN_SPEED FAN=chamber_fan SPEED={new}
 
-  {% if new != new_target %}
+  {% if new != target %}
       UPDATE_DELAYED_GCODE ID=ramp_chamber_fan DURATION=0.05
   {% endif %}
 ```
+и на этом всё.
+
 
 # После словие
 К сожалению, очень много фич очень криво работают, а точнее по факту стабильно реализовать удалось только вышеописанное. Ещё раз уточню, что всё, что я тут написал и всё, что сделал с одним из своих AD5X — это просто мои эксперименты, а не какие-то указания к действию, без которых принтер не будет печатать нормально... Тут даже наоборот — можно превратить даже простую печать в полную дичь и сломать всё. Я просто проверял свои возможности, так сказать.
