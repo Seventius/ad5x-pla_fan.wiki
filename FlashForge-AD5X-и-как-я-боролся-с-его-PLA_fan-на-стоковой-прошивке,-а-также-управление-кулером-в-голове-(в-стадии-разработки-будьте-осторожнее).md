@@ -477,3 +477,54 @@ SET_MATERIAL TYPE=PETG
 SET_MATERIAL TYPE=ABS
 ```
 
+Теперь обновляем наш `ramp` написанный в прошлых шагах
+```ini
+[delayed_gcode ramp_chamber_fan]
+gcode:
+  {% set current = printer["fan_generic chamber_fan"].speed|default(0)|float %}
+  {% set target = printer["gcode_macro M106"].chamber_target|default(0)|float %}
+  {% set material = printer["gcode_macro SET_MATERIAL"].material|string %}
+
+  # --- настройки под материал ---
+  {% if material == "PLA" %}
+    {% set max_speed = 1.0 %}
+    {% set step = 0.06 %}
+    {% set kick = 0.45 %}
+  {% elif material == "PETG" %}
+    {% set max_speed = 0.6 %}
+    {% set step = 0.04 %}
+    {% set kick = 0.35 %}
+  {% elif material == "ABS" %}
+    {% set max_speed = 0.3 %}
+    {% set step = 0.02 %}
+    {% set kick = 0.25 %}
+  {% else %}
+    {% set max_speed = 0.5 %}
+    {% set step = 0.03 %}
+    {% set kick = 0.3 %}
+  {% endif %}
+
+  # ограничение по материалу
+  {% set target = [target, max_speed]|min %}
+
+  # kickstart
+  {% if current < 0.01 and target > 0 %}
+    SET_FAN_SPEED FAN=chamber_fan SPEED={kick}
+    {% set current = kick %}
+  {% endif %}
+
+  # плавное изменение
+  {% if current > target %}
+      {% set new = [current - step, target]|max %}
+  {% elif current < target %}
+      {% set new = [current + step, target]|min %}
+  {% else %}
+      {% set new = target %}
+  {% endif %}
+
+  SET_FAN_SPEED FAN=chamber_fan SPEED={new}
+
+  {% if new != target %}
+      UPDATE_DELAYED_GCODE ID=ramp_chamber_fan DURATION=0.05
+  {% endif %}
+```
