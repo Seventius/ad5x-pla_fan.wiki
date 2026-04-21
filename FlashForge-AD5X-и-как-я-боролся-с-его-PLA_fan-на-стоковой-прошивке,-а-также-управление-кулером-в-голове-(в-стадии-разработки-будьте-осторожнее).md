@@ -468,3 +468,68 @@ G1 X70 E3 F900
 G1 X200 E10 F1800
 ```
 
+Далее в наш `printer.base.cfg` добавляем новый макрос:
+```ini
+[gcode_macro SET_MATERIAL]
+variable_material: "PLA"
+
+gcode:
+  {% set mat = params.TYPE|string %}
+  SET_GCODE_VARIABLE MACRO=SET_MATERIAL VARIABLE=material VALUE='"{mat}"'
+  RESPOND MSG="Material set to: {mat}"
+```
+
+И обновляем наш уже написанный ramp:
+```ini
+[delayed_gcode ramp_chamber_fan]
+gcode:
+  {% set current = printer["fan_generic chamber_fan"].speed|default(0)|float %}
+  {% set target = printer["gcode_macro M106"].chamber_target|default(0)|float %}
+  {% set material = printer["gcode_macro SET_MATERIAL"].material|string %}
+
+  # --- авто-определение материала ---
+  {% if "PLA" in material %}
+    {% set max_speed = 1.0 %}
+    {% set step = 0.06 %}
+    {% set kick = 0.45 %}
+  {% elif "PETG" in material %}
+    {% set max_speed = 0.6 %}
+    {% set step = 0.04 %}
+    {% set kick = 0.35 %}
+  {% elif "ABS" in material %}
+    {% set max_speed = 0.3 %}
+    {% set step = 0.02 %}
+    {% set kick = 0.25 %}
+  {% else %}
+    {% set max_speed = 0.5 %}
+    {% set step = 0.03 %}
+    {% set kick = 0.3 %}
+  {% endif %}
+
+  # ограничение скорости по материалу
+  {% set target = [target, max_speed]|min %}
+
+  # kickstart
+  {% if current < 0.01 and target > 0 %}
+    SET_FAN_SPEED FAN=chamber_fan SPEED={kick}
+    {% set current = kick %}
+  {% endif %}
+
+  # плавное изменение
+  {% if current > target %}
+      {% set new = [current - step, target]|max %}
+  {% elif current < target %}
+      {% set new = [current + step, target]|min %}
+  {% else %}
+      {% set new = target %}
+  {% endif %}
+
+  SET_FAN_SPEED FAN=chamber_fan SPEED={new}
+
+  # повтор пока не достигли цели
+  {% if new != target %}
+      UPDATE_DELAYED_GCODE ID=ramp_chamber_fan DURATION=0.05
+  {% endif %}
+```
+
+И всё. Теперь у нас есть умное управление боковым обдувом с автоопределением материала. Всё будет регулироваться автоматически, и можно не париться, что при печати ABS при прилёте команды `M106 P2 S255` принтер вхерачит кулер на 100%, так как макрос ограничивает его до 30%. Я хз, как можно так накосячить при нарезке, чтобы не заметить в настройках прутка скорость вертушки в 100%, ибо если вы печатаете ABS, значит, вы уже как минимум шарите в том, что делаете, но всё же.
