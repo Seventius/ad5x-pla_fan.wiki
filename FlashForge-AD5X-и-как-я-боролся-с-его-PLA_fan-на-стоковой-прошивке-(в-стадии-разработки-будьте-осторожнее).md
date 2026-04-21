@@ -812,3 +812,111 @@ gcode:
 SET_MODEL_COOLING LEVEL=1.0
 ```
 
+И уже в сотый раз обновляем `ramp`:
+```ini
+[delayed_gcode ramp_chamber_fan]
+gcode:
+  {% set current = printer["fan_generic chamber_fan"].speed|default(0)|float %}
+  {% set target = printer["gcode_macro M106"].chamber_target|default(0)|float %}
+
+  {% set material = printer["gcode_macro SET_MATERIAL"].material|string %}
+  {% set velocity = printer.toolhead.velocity|float %}
+  {% set model = printer["gcode_macro SET_MODEL_COOLING"].level|default(1.0)|float %}
+  {% set ptype = printer["gcode_macro SET_PRINT_TYPE"].type|string %}
+
+  # ---------------------------
+  # 1. МАТЕРИАЛ
+  # ---------------------------
+  {% if "PLA" in material %}
+    {% set mat = 1.0 %}
+    {% set step = 0.06 %}
+    {% set kick = 0.45 %}
+    {% set max_fan = 1.0 %}
+  {% elif "PETG" in material %}
+    {% set mat = 0.7 %}
+    {% set step = 0.04 %}
+    {% set kick = 0.35 %}
+    {% set max_fan = 0.6 %}
+  {% elif "ABS" in material %}
+    {% set mat = 0.4 %}
+    {% set step = 0.02 %}
+    {% set kick = 0.25 %}
+    {% set max_fan = 0.3 %}
+  {% else %}
+    {% set mat = 0.6 %}
+    {% set step = 0.03 %}
+    {% set kick = 0.3 %}
+    {% set max_fan = 0.5 %}
+  {% endif %}
+
+  # ---------------------------
+  # 2. СКОРОСТЬ
+  # ---------------------------
+  {% set speed_factor = velocity / 300.0 %}
+  {% set speed_factor = [speed_factor, 1.0]|min %}
+  {% set speed_factor = [speed_factor, 0.2]|max %}
+
+  # ---------------------------
+  # 3. ТИП ПЕЧАТИ
+  # ---------------------------
+  {% if "WALL-OUTER" in ptype %}
+    {% set type_factor = 0.6 %}
+  {% elif "WALL-INNER" in ptype %}
+    {% set type_factor = 0.8 %}
+  {% elif "FILL" in ptype %}
+    {% set type_factor = 1.0 %}
+  {% elif "SKIN" in ptype %}
+    {% set type_factor = 0.7 %}
+  {% elif "BRIDGE" in ptype %}
+    {% set type_factor = 1.4 %}
+  {% else %}
+    {% set type_factor = 1.0 %}
+  {% endif %}
+
+  # ---------------------------
+  # 4. МОДЕЛЬ
+  # ---------------------------
+  {% set model_factor = model %}
+
+  # ---------------------------
+  # ФИНАЛЬНЫЙ РАСЧЁТ
+  # ---------------------------
+  {% set new_target = target * mat * speed_factor * type_factor * model_factor %}
+  {% set new_target = [new_target, max_fan]|min %}
+
+  # ---------------------------
+  # KICKSTART
+  # ---------------------------
+  {% if current < 0.01 and new_target > 0 %}
+    SET_FAN_SPEED FAN=chamber_fan SPEED={kick}
+    {% set current = kick %}
+  {% endif %}
+
+  # ---------------------------
+  # RAMP
+  # ---------------------------
+  {% if current > new_target %}
+      {% set new = [current - step, new_target]|max %}
+  {% elif current < new_target %}
+      {% set new = [current + step, new_target]|min %}
+  {% else %}
+      {% set new = new_target %}
+  {% endif %}
+
+  SET_FAN_SPEED FAN=chamber_fan SPEED={new}
+
+  {% if new != new_target %}
+      UPDATE_DELAYED_GCODE ID=ramp_chamber_fan DURATION=0.05
+  {% endif %}
+```
+
+# После словие
+К сожалению, очень много фич очень криво работают, а точнее по факту стабильно реализовать удалось только вышеописанное. Ещё раз уточню, что всё, что я тут написал и всё, что сделал с одним из своих AD5X — это просто мои эксперименты, а не какие-то указания к действию, без которых принтер не будет печатать нормально... Тут даже наоборот — можно превратить даже простую печать в полную дичь и сломать всё. Я просто проверял свои возможности, так сказать.
+
+В действительности дальше обычного `ramp` нет смысла идти, и то только если вас тоже бесит, что кулер начинает крутиться с максимальных оборотов сразу. В остальном даже это, по сути, не нужно.
+
+Вся эта статья является мини-пособием для людей, которые хотят в чём-либо разобраться. И то для всех, кто хочет реально разбираться, есть [Z-Mod](https://wiki.zmod.link/ru/) и большое комьюнити, которое сможет с ним помочь.
+
+Коротко: с PLA_fan я пока закончу, но, возможно, ещё вернусь к этой теме, но уже в виде той же рециркуляции — умной (или не очень).
+
+А пока мои лапки тянутся к кулеру в бошке, подсветке и вообще пайке матплаты ради запуска разъёмов на кулеры фильтров. Надеюсь, что хоть кому-то весь этот бред будет полезен, хотя до конца, возможно, никто и не дочитает.
