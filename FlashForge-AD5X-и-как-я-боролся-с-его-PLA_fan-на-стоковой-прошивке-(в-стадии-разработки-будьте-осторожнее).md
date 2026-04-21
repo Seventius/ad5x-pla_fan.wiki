@@ -537,3 +537,115 @@ gcode:
 ### 1.2. Делаем так, чтобы наш боковой обдув зависел не только от материала, но и от скорости печати.
 
 Я не знаю, зачем вам это понадобится, но, как я уже говорил, всё, что здесь пишется, — это чисто мои эксперименты и издевательства над моим “жертвенным” AD5X.
+Ну я предупредил , а теперь снова меням наш `ramp` на:
+```ini
+[delayed_gcode ramp_chamber_fan]
+gcode:
+  {% set current = printer["fan_generic chamber_fan"].speed|default(0)|float %}
+  {% set target = printer["gcode_macro M106"].chamber_target|default(0)|float %}
+  {% set material = printer["gcode_macro SET_MATERIAL"].material|string %}
+  {% set velocity = printer.toolhead.velocity|float %}
+
+  # --- настройки под материал ---
+  {% if "PLA" in material %}
+    {% set max_speed = 1.0 %}
+    {% set step = 0.06 %}
+    {% set kick = 0.45 %}
+  {% elif "PETG" in material %}
+    {% set max_speed = 0.6 %}
+    {% set step = 0.04 %}
+    {% set kick = 0.35 %}
+  {% elif "ABS" in material %}
+    {% set max_speed = 0.3 %}
+    {% set step = 0.02 %}
+    {% set kick = 0.25 %}
+  {% else %}
+    {% set max_speed = 0.5 %}
+    {% set step = 0.03 %}
+    {% set kick = 0.3 %}
+  {% endif %}
+
+  # --- адаптация по скорости ---
+  # нормализуем скорость (пример: 0–300 мм/с)
+  {% set speed_factor = velocity / 300.0 %}
+  {% set speed_factor = [speed_factor, 1.0]|min %}
+  {% set speed_factor = [speed_factor, 0.2]|max %}
+
+  # применяем к целевой скорости
+  {% set target = target * speed_factor %}
+
+  # ограничение по материалу
+  {% set target = [target, max_speed]|min %}
+
+  # kickstart
+  {% if current < 0.01 and target > 0 %}
+    SET_FAN_SPEED FAN=chamber_fan SPEED={kick}
+    {% set current = kick %}
+  {% endif %}
+
+  # плавное изменение
+  {% if current > target %}
+      {% set new = [current - step, target]|max %}
+  {% elif current < target %}
+      {% set new = [current + step, target]|min %}
+  {% else %}
+      {% set new = target %}
+  {% endif %}
+
+  SET_FAN_SPEED FAN=chamber_fan SPEED={new}
+
+  # повтор
+  {% if new != target %}
+      UPDATE_DELAYED_GCODE ID=ramp_chamber_fan DURATION=0.05
+  {% endif %}
+```
+МАЛЕНЬКОЕ ПОЯСНЕНИЕ ЗА ВСЁ "ЭТО"
+
+Медленная печать (например 40 мм/с)
+`speed_factor ≈ 0.2–0.3`
+`→ слабый обдув`
+
+*  лучше адгезия
+*  меньше переохлаждение
+
+Быстрая печать (200–300 мм/с)
+`speed_factor ≈ 0.7–1.0`
+`→ сильный обдув`
+
+*  лучше охлаждение
+*  меньше соплей и деформаций
+
+ЧТО МОЖНО НАСТРОИТЬ
+1. Максимальная скорость нормализации
+`velocity / 300.0`
+
+2. Минимальный обдув
+`|max 0.2`
+
+можно сделать:
+0.1 → почти выключен
+0.3 → стабильный поток
+
+3. Поведение для материалов
+
+Можно усилить эффект:
+
+PLA → сильно зависит от скорости  
+ABS → почти игнорирует скорость
+
+РЕЗУЛЬТАТ
+
+✔ обдув зависит от реальной скорости
+✔ автоматическая оптимизация
+✔ лучшее качество на разных режимах
+✔ меньше ручной настройки
+
+💣 САМОЕ КРУТОЕ
+
+Теперь у тебя:
+
+материал + скорость + плавность
+
+👉 это уже почти:
+
+адаптивная система охлаждения уровня прошивок топ-принтеров
