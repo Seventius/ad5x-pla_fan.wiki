@@ -447,103 +447,24 @@ SET_FAN_SPEED FAN=chamber_fan SPEED={new}
 > Данный функционал тестируется и допиливается. Пока на моём “жертвенном” AD5X периодически вылетают различные ошибки. Если вам интересна данная тема, можете продолжать следить за развитием ветки.
 
 
-## 1. Стабильные варианты модификация для бокового обдува.
+## 1. Мои варианты модификация для бокового обдува.
 ### 1.1. Адаптация под используемый материал чтобы избежать кривой настройки филамента.
-Тут мы вводим переменную материала, чтобы хз что. Просто макрос будет подгонять скорость вращения и интенсивность разгона кулера в зависимости от используемого материала.
-Для начала добавим в наш `printer.base.cfg` новый макрос
-```ini
-[gcode_macro SET_MATERIAL]
-variable_material: "PLA"
 
-gcode:
-  {% set mat = params.TYPE|string %}
-  SET_GCODE_VARIABLE MACRO=SET_MATERIAL VARIABLE=material VALUE='"{mat}"'
+Стартуем с добавления в стартовый код слайсера такой строчки:
+```ini
+SET_MATERIAL TYPE=[filament_type]
 ```
 
-После чего в слайсере в профилях прутков добавляем стартовый G-code 
-
-Для PLA
+Пример:
 ```ini
-SET_MATERIAL TYPE=PLA
+SET_MATERIAL TYPE=[filament_type]
+M190 S[bed_temperature_initial_layer_single]
+M104 S[nozzle_temperature_initial_layer]
+G90
+M83
+G1 Z2 F6000
+G1 X50 Y-1 Z0.25 F9000
+G1 X70 E3 F900
+G1 X200 E10 F1800
 ```
 
-Для PETG
-```ini
-SET_MATERIAL TYPE=PETG
-```
-
-Для ABS
-```ini
-SET_MATERIAL TYPE=ABS
-```
-
-Теперь обновляем наш `ramp` написанный в прошлых шагах
-```ini
-[delayed_gcode ramp_chamber_fan]
-gcode:
-  {% set current = printer["fan_generic chamber_fan"].speed|default(0)|float %}
-  {% set target = printer["gcode_macro M106"].chamber_target|default(0)|float %}
-  {% set material = printer["gcode_macro SET_MATERIAL"].material|string %}
-
-  # --- настройки под материал ---
-  {% if material == "PLA" %}
-    {% set max_speed = 1.0 %}
-    {% set step = 0.06 %}
-    {% set kick = 0.45 %}
-  {% elif material == "PETG" %}
-    {% set max_speed = 0.6 %}
-    {% set step = 0.04 %}
-    {% set kick = 0.35 %}
-  {% elif material == "ABS" %}
-    {% set max_speed = 0.3 %}
-    {% set step = 0.02 %}
-    {% set kick = 0.25 %}
-  {% else %}
-    {% set max_speed = 0.5 %}
-    {% set step = 0.03 %}
-    {% set kick = 0.3 %}
-  {% endif %}
-
-  # ограничение по материалу
-  {% set target = [target, max_speed]|min %}
-
-  # kickstart
-  {% if current < 0.01 and target > 0 %}
-    SET_FAN_SPEED FAN=chamber_fan SPEED={kick}
-    {% set current = kick %}
-  {% endif %}
-
-  # плавное изменение
-  {% if current > target %}
-      {% set new = [current - step, target]|max %}
-  {% elif current < target %}
-      {% set new = [current + step, target]|min %}
-  {% else %}
-      {% set new = target %}
-  {% endif %}
-
-  SET_FAN_SPEED FAN=chamber_fan SPEED={new}
-
-  {% if new != target %}
-      UPDATE_DELAYED_GCODE ID=ramp_chamber_fan DURATION=0.05
-  {% endif %}
-```
-
-И теперь боковой обдув будет работать по таким параметрам
-
-### PLA  
-* максимум 100%  
-* быстрый ramp  
-* агрессивный обдув  
-
-### PETG  
-* максимум 60%  
-* мягкий ramp  
-* меньше риска отслоений  
-
-### ABS  
-* максимум 30%  
-* очень плавно  
-* почти без обдува  
-
-В результате после всех махинаций мы получим автоограничение обдува и защиту от косяков. И теперь, к примеру, при печати ABS, если прилетит команда `M106 P2 S255`, наш кулер не начнёт работать на 100%, а упрётся в потолок в 30%.
