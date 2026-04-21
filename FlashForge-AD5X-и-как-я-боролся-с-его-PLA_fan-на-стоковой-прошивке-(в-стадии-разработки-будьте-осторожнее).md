@@ -648,7 +648,7 @@ ABS → почти игнорирует скорость
 
 Итак, слайсер вставляет в G-code метки:
 ```ini
-;TYPE:WALL-OUTER
+;TYPE:Outer wall
 ;TYPE:FILL
 ```
 
@@ -713,9 +713,9 @@ gcode:
   {% set target = target * speed_factor %}
 
   # --- тип движения ---
-  {% if "WALL-OUTER" in ptype %}
+  {% if "Outer wall" in ptype %}
     {% set type_factor = 0.6 %}
-  {% elif "WALL-INNER" in ptype %}
+  {% elif "Inner wall" in ptype %}
     {% set type_factor = 0.8 %}
   {% elif "FILL" in ptype %}
     {% set type_factor = 1.0 %}
@@ -824,9 +824,9 @@ gcode:
   # ----------------------------
   # 2. ТИП ДВИЖЕНИЯ (из Orca)
   # ----------------------------
-  {% if "WALL-OUTER" in gcode_type %}
+  {% if "Outer wall" in gcode_type %}
     {% set type_factor = 0.6 %}
-  {% elif "WALL-INNER" in gcode_type %}
+  {% elif "Inner wall" in gcode_type %}
     {% set type_factor = 0.8 %}
   {% elif "FILL" in gcode_type %}
     {% set type_factor = 1.0 %}
