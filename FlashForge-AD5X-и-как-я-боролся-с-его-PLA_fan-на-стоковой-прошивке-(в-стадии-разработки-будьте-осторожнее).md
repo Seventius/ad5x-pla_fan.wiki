@@ -782,10 +782,11 @@ gcode:
 
 В реальности:
 * 80–90% качества уже решает слайсер
-* Orca / Prusa / Cura уже умеют:
-`bridge fan`
-`overhang fan`
-`thin walls tuning`
+* Orca / Prusa / Cura уже умеют:  
+`bridge fan`  
+`overhang fan`  
+`thin walls tuning`  
+
 Поэтому — это:
 
 *  эксперимент
